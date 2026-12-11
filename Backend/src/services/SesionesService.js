@@ -44,18 +44,16 @@ export const crearNuevaSesion = async (datos) => {
         const diasTotales = diasEntre(fechaInicio, fechaExamenDate);
         const diasDisponibles = diasTotales > 1 ? diasTotales - 1 : 1;
         const duracionTotalEstimada = duracion_diaria_estimada * diasDisponibles;
-        try {
-            const nuevaSesion = await Sesion.create({
-            user_id, 
-            nombre, 
+
+        const nuevaSesion = await Sesion.create({
+            user_id,
+            nombre,
             fecha_examen: fechaExamenDate,
-            //duracion_diaria_estimada, 
             duracion_total_estimada: duracionTotalEstimada,
-            es_completada: false, 
-            fecha_programada: fechaInicio,
+            es_completada: false,
             grupo_id: group_id
         }, { transaction: t });
-        
+
         let tiempoRestante = duracionTotalEstimada;
         let tareasProgramadas = [];
         let fechaActual = new Date(fechaInicio);
@@ -63,7 +61,7 @@ export const crearNuevaSesion = async (datos) => {
         for (let i = 0; i < diasDisponibles; i++) {
             if (tiempoRestante <= 0) break;
             const duracionProgramada = Math.min(duracion_diaria_estimada, tiempoRestante);
-            
+
             tareasProgramadas.push({
                 sesion_id: nuevaSesion.id,
                 nombre: `Tarea Día ${i + 1} de ${nombre}`,
@@ -78,15 +76,13 @@ export const crearNuevaSesion = async (datos) => {
         await Tarea.bulkCreate(tareasProgramadas, { transaction: t });
         await t.commit();
         return { nuevaSesion, tareasCount: tareasProgramadas.length };
-        } catch (error) {
-            
-            await t.rollback();
-            throw error;
-        }
-        
+
     } catch (error) {
-        ("Error al crear sesión:", error); // Mover esta línea antes del throw
-        await t.rollback();
+        // BUG FIX: había un try/catch interno que ya hacía rollback y relanzaba,
+        // y este catch externo volvía a hacer rollback sobre la misma transacción,
+        // enmascarando el error original. Un único punto de rollback.
+        if (t && !t.finished) await t.rollback();
+        console.error("Error al crear sesión:", error.message);
         throw error;
     }
 };
@@ -364,11 +360,26 @@ export const actualizarSesion = async (sesionId, datos) => {
 
         await t.commit();
 
-        return await Sesion.findByPk(sesionId, { 
-            include: [{ model: Tarea, as: 'tareas' }] 
+        return await Sesion.findByPk(sesionId, {
+            include: [{ model: Tarea, as: 'tareas' }]
         });
     } catch (error) {
         if (t && !t.finished) await t.rollback();
         throw error;
     }
+};
+
+// BUG FIX: esta función era llamada por sesionesController.actualizarNotasTarea
+// (ruta PUT /sesiones/tareas/:id/notas) pero no existía, por lo que la ruta
+// devolvía 500 en todos los casos. Devuelve null si no existe para que el
+// controlador responda 404.
+export const actualizarNotasTarea = async (id, notas) => {
+    const tarea = await Tarea.findByPk(id);
+    if (!tarea) return null;
+
+    await tarea.update({ notas });
+
+    return await Tarea.findByPk(id, {
+        include: [{ model: Sesion, as: 'sesion' }]
+    });
 };

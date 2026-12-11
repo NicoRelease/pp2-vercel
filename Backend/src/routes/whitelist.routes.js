@@ -7,12 +7,15 @@ import {
     removeWhitelistedUser,
     toggleWhitelistUserStatus
 } from '../services/whitelist.service.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { protect, authorizeRoles } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-// Rutas para whitelist
-router.get('/', protect, async (req, res) => {
+// SEGURIDAD: la whitelist otorga rol 1 (SysAdmin) en el registro, por lo que
+// estas rutas deben quedar reservadas a SysAdmins. Antes solo exigían token
+// (cualquier usuario autenticado podía dar de alta/baja emails → escalada
+// de privilegios). El frontend no consume estas rutas.
+router.get('/', protect, authorizeRoles(1), async (req, res) => {
     try {
         const users = await getAllWhitelistedUsers();
         res.status(200).json(users);
@@ -21,7 +24,7 @@ router.get('/', protect, async (req, res) => {
     }
 });
 
-router.post('/add', protect, async (req, res) => {
+router.post('/add', protect, authorizeRoles(1), async (req, res) => {
     try {
         const { email, notas } = req.body;
         const user = await addWhitelistedUser(email, notas);
@@ -31,7 +34,7 @@ router.post('/add', protect, async (req, res) => {
     }
 });
 
-router.delete('/:id', protect, async (req, res) => {
+router.delete('/:id', protect, authorizeRoles(1), async (req, res) => {
     try {
         const { id } = req.params;
         const result = await removeWhitelistedUser(id);
@@ -41,7 +44,7 @@ router.delete('/:id', protect, async (req, res) => {
     }
 });
 
-router.put('/:id/toggle', protect, async (req, res) => {
+router.put('/:id/toggle', protect, authorizeRoles(1), async (req, res) => {
     try {
         const { id } = req.params;
         const { activo } = req.body;

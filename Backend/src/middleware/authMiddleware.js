@@ -10,7 +10,13 @@ export const protect = async (req, res, next) => {
     
     if (authHeader && authHeader.startsWith('Bearer ')) {
         token = authHeader.split(' ')[1];
-        
+
+        // Coherente con auth.service: sin JWT_SECRET configurado el error es
+        // explícito (500), no un 401 confuso por firma inválida.
+        if (!JWT_SECRET) {
+            return res.status(500).json({ message: 'JWT_SECRET no está configurado en el servidor.' });
+        }
+
         try {
             const decoded = jwt.verify(token, JWT_SECRET);
             

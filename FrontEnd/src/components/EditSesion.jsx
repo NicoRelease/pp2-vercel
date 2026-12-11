@@ -136,7 +136,9 @@ const EditSesion = ({ sesion, onSaved, onCancel }) => {
       if (!authToken) throw new Error("No autorizado");
 
       // Enviamos los datos recalculados al backend
-      await axios.put(`${import.meta.env.VITE_API_URL || 'http://localhost:3000/api'}/sesiones/${sesion.id}`, formData, {
+      // BUG FIX: el fallback apuntaba a http://localhost:3000/api (ruta inexistente);
+      // el resto de componentes y el backend usan /backend.
+      await axios.put(`${import.meta.env.VITE_API_URL || '/backend'}/sesiones/${sesion.id}`, formData, {
         headers: { 
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${authToken}`

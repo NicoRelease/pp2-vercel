@@ -166,12 +166,12 @@ export const obtenerTareaPorId = async (req, res) => {
 
         let propietarioId  = null; 
        
-     // Buscamos al dueño. Si tu servicio te trae incluida la 'sesión' dentro del JSON de tarea...  
-      if(tarea.sesion.user_id) {
-          propietarioId = tarea.sesion.user_id ; /* Ajustar nombre según el campo user_id o userId exacto en DB */ 
-     } else {
-        console.log ("No existe Usuario Dueño de la tarea")
-     } 
+     // Buscamos al dueño a través de la sesión padre.
+     // BUG FIX: acceso sin guarda (tarea.sesion.user_id) → 500 si la tarea
+     // venía sin sesión asociada.
+      if(tarea.sesion?.user_id) {
+          propietarioId = tarea.sesion.user_id ;
+     }
 
 
 

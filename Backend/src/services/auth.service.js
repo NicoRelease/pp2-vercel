@@ -2,10 +2,15 @@ import db from '../models/index.js';
 import bcrypt from 'bcrypt'; 
 import jwt from 'jsonwebtoken'; 
 
-const JWT_SECRET = process.env.JWT_SECRET || 'clave_jwt_por_defecto';
+const JWT_SECRET = process.env.JWT_SECRET;
 const SALT_ROUNDS = parseInt(process.env.BCRYPT_SALT_ROUNDS || 10, 10);
 
 const generateToken = (user) => {
+    if (!JWT_SECRET) {
+        const error = new Error('JWT_SECRET no está configurado en el entorno del servidor.');
+        error.status = 500;
+        throw error;
+    }
     return jwt.sign(
         { 
             id: user.id, 
@@ -29,15 +34,11 @@ export const loginUser = async (userIdentifier, password) => {
             ]
         }
     });
-    console.log("datos devueltos de la consulta: ",user);
-    
-    console.log ("datos del usuario al momento del login:",user?.id, user?.estado, user?.group_id);
 
     // Verificar si el usuario existe
     if (!user) {
-        console.log("user es null");
         const error = new Error("Credenciales inválidas. Usuario o contraseña incorrectos.");
-        error.status = 401; 
+        error.status = 401;
         throw error;
     }
 
@@ -49,14 +50,14 @@ export const loginUser = async (userIdentifier, password) => {
     }
 
     if (user.rol_id === 3) {
-        // Para rol 3, buscar en GrupoLista
-        console.log("Entra en este if:2");
+        // Para rol 3, buscar en GrupoLista con coincidencia exacta de email
+        // (antes se usaba LIKE %...% y podía asignar el grupo de otro usuario
+        // cuyo email contuviera este identifier como subcadena)
         const grupoAsociado = await db.GrupoLista.findOne({
             where: {
-                email: { [db.Op.like]: `%${cleanIdentifier}%` }
+                email: cleanIdentifier.toLowerCase()
             }
         });
-        console.log ("grupoAsociado:",grupoAsociado)
         if (grupoAsociado) {
             user.group_id = grupoAsociado.grupo_id;
             user.estado = true; 
@@ -69,15 +70,13 @@ export const loginUser = async (userIdentifier, password) => {
     }
 
     if (user.id && user.estado === false) {
-        console.log("Entra en este if:3");
         const error = new Error("Acceso denegado. Tu cuenta está inactiva o pendiente de aprobación.");
-        error.status = 403; 
+        error.status = 403;
         throw error;
     }
-    
+
     const token = generateToken(user);
-    console.log ("datos actualizados de usuario: ",user);
-    return { 
+    return {
         user: { 
             id: user.id, 
             username: user.username, 
@@ -130,7 +129,6 @@ export const registerUser = async (username, email, plainPassword, selectedRolId
         rol_id = 1; 
         estado = true; 
     } else {
-        console.log("Entra en el proceso de validación por rol")
         // Si no es SysAdmin, se requiere seleccionar un rol
         if (!selectedRolId) {
             const error = new Error("Debe seleccionar un tipo de cuenta.");
@@ -151,13 +149,12 @@ export const registerUser = async (username, email, plainPassword, selectedRolId
         if (rol_id === 2) {
             estado = true; 
         } else if (rol_id === 3) {
-            // Para rol 3, buscar en GrupoLista
+            // Para rol 3, buscar en GrupoLista con coincidencia exacta de email
             const grupoAsociado = await db.GrupoLista.findOne({
                 where: {
-                    email: { [db.Op.like]: `%${cleanEmail}%` }
+                    email: cleanEmail
                 }
             });
-            console.log ("grupoAsociado:",grupoAsociado)
             if (grupoAsociado) {
                 group_id = grupoAsociado.grupo_id;
                 estado = true; 
@@ -198,10 +195,12 @@ export const registerUser = async (username, email, plainPassword, selectedRolId
         await newUser.save();
     }
 
-    const token = generateToken(newUser.id);
-    
-    return { 
-        user: { 
+    // BUG FIX: se pasaba newUser.id (un número) en lugar del objeto usuario,
+    // lo que generaba un JWT con payload vacío {id, rol_id, group_id} undefined.
+    const token = generateToken(newUser);
+
+    return {
+        user: {
             id: newUser.id,
             username: newUser.username, 
             email: newUser.email,

@@ -13,7 +13,7 @@
     "dev:frontend": "npm run dev --prefix FrontEnd",
     "dev": "npm run dev:frontend",
     "build": "npm run build --prefix FrontEnd",
-    "start": "node Backend/index.js",
+    "start": "node Backend/server.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage"
   },
   "devDependencies": {

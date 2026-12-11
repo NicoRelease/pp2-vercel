@@ -63,13 +63,16 @@ export default function Register() {
             localStorage.setItem('authToken', data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             localStorage.setItem('userId', JSON.stringify(data.user.id));
+            // BUG FIX: data.user.id es numérico (INTEGER en la DB); llamar .trim()
+            // lanzaba TypeError y caía en "Error de conexión" en todo registro exitoso.
             const userid = data.user.id;
-            const cleanUserId = userid ? userid.trim().replace(/"/g, '') : null;
-            const UserId = Number(cleanUserId);
-            localStorage.setItem('UserId',UserId);
+            const UserId = userid != null ? Number(String(userid).replace(/"/g, '')) : null;
+            if (UserId !== null && !Number.isNaN(UserId)) localStorage.setItem('UserId', UserId);
 
             // ✅ SEGURIDAD: Marcar entrada válida para navegación interna posterior
-            sessionStorage.setItem('validEntry', 'true');
+            // BUG FIX: ProtectedRoute lee la clave 'validSession'; con 'validEntry'
+            // cualquier refresco forzaba logout + DirectAccessError.
+            sessionStorage.setItem('validSession', 'true');
             alert('¡Registro exitoso!');
             
             // Redirección por Rol con estado de navegación interna
